@@ -2,9 +2,9 @@
 
 **Confidence-aware group-relative optimization for multimodal affective reasoning**
 
-Jingbin Zhao, Jisheng Dang, Jingwen Zhao, Bimei Wang, Wenjun Ma, Hong Peng, Bin Hu, Qi Tian, Tat-Seng Chua
+<!-- Jingbin Zhao, Jisheng Dang, Jingwen Zhao, Bimei Wang, Wenjun Ma, Hong Peng, Bin Hu, Qi Tian, Tat-Seng Chua
 
-[Motivation](#motivation) · [Highlights](#highlights) · [Method](#method) · [Results](#reported-results) · [Reproduction](#reproduction) · [Citation](#citation)
+[Motivation](#motivation) · [Highlights](#highlights) · [Method](#method) · [Results](#reported-results) · [Reproduction](#reproduction) · [Citation](#citation) -->
 
 CAGRO trains an audiovisual model to describe a scene, reason from its observations, and answer a question. It uses task rewards and a frozen reference model to decide which responses receive a bounded answer bonus.
 
