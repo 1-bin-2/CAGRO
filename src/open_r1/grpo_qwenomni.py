@@ -457,7 +457,9 @@ def get_vlm_module(model_name_or_path):
 
 def main(script_args, training_args, model_args):
     # Load the VLM module
-    vlm_module_cls = get_vlm_module(model_args.model_name_or_path)
+    if training_args.use_cagro and os.environ.get("USE_API_REWARD") != "1":
+        raise ValueError("CAGRO requires its context and reasoning evaluator. Set USE_API_REWARD=1, API and API_KEY.")
+    vlm_module_cls = QwenOmniModule if training_args.use_cagro else get_vlm_module(model_args.model_name_or_path)
     print("using vlm module:", vlm_module_cls.__name__)
 
     # Load the reward functions
@@ -524,11 +526,6 @@ def main(script_args, training_args, model_args):
     if resume_ckpt is not None:
         resume_ckpt = str(resume_ckpt.resolve())
         print(f"[RESUME] 从 checkpoint 续训: {resume_ckpt}")
-        # 仅对本机生成且确认可信的 checkpoint 绕过旧版 torch.load 检查。
-        import os as _os
-        if _os.environ.get('ALLOW_TRUSTED_TORCH_LOAD', '0') == '1':
-            import transformers.trainer as _hf_trainer
-            _hf_trainer.check_torch_load_is_safe = lambda: None
         trainer.train(resume_from_checkpoint=resume_ckpt)
     else:
         print("[RESUME] 未检测到有效 checkpoint，从头开始训练")

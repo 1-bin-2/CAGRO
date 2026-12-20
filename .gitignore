@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 *.bak
+*.bak[0-9]*
+*.bak.*
 *.bak-*
 *.bak_*
 .pytest_cache/
@@ -16,10 +18,14 @@ checkpoints/
 wandb/
 logs/
 tmp/
+eval_results/
+.env
+.env.*
 
 # Large local annotations/rollouts and media are not source code. Publish a
 # documented dataset manifest separately after checking source licenses.
 data_config/*.json
+data/
 videos/
 
 *.pt

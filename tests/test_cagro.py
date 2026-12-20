@@ -110,6 +110,14 @@ class GateTests(unittest.TestCase):
         self.assertIsNone(result.group_reference)
         self.assertEqual(result.bonuses, (0.0, 0.0, 0.0, 0.0))
 
+    def test_revision_example_can_select_both_eligible_answers(self):
+        result = self._gate(
+            supports=(0.95, 0.72, 0.9, 0.99),
+            answer=(1.0, 1.0, 0.0, 0.0),
+        )
+        self.assertAlmostEqual(result.group_reference, 0.76)
+        self.assertEqual(result.bonuses, (0.2, 0.2, 0.0, 0.0))
+
     def test_bonus_is_answer_scaled_and_support_is_only_binary_eligibility(self):
         result = self._gate(supports=(0.8, 0.8, 0.8, 0.8))
         for actual, expected in zip(result.bonuses, (0.2, 0.16, 0.14, 0.12)):

@@ -108,6 +108,8 @@ def _api_score_0_to_5(raw_score):
         if not match:
             raise ValueError(f"API reward did not contain a numeric 0-5 score: {raw_score!r}")
         score = float(match.group(1))
+    if not math.isfinite(score):
+        raise ValueError("The evaluator returned a non-finite reward.")
     return max(0.0, min(5.0, score)) / 5.0
 
 
