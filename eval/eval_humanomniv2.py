@@ -8,6 +8,7 @@ import torch
 import itertools
 
 import argparse
+from pathlib import Path
 from transformers import Qwen2_5OmniThinkerForConditionalGeneration, Qwen2_5OmniProcessor
 from qwen_omni_utils import process_mm_info
 from torch.utils.data import DataLoader, Dataset
@@ -66,25 +67,14 @@ def mean_relative_accuracy(pred, target, start=0.5, end=0.95, interval=0.05):
 
 
 def emer_ov_mc(reference, hypothesis):
-    list_a = reference.split(",")
-    list_b = hypothesis.split(",")
-    true_positive = len(set(list_a) & set(list_b))
-    precision = true_positive / len(list_a) if list_a else 0
-    recall = true_positive / len(list_b) if list_b else 0
-    if precision + recall > 0:
-        f1_score = 2 * (precision * recall) / (precision + recall)
-    else:
-        f1_score = 0
-    
-    return f1_score
+    reference_labels = {label.strip().casefold() for label in reference.split(",") if label.strip()}
+    predicted_labels = {label.strip().casefold() for label in hypothesis.split(",") if label.strip()}
+    total = len(reference_labels) + len(predicted_labels)
+    return 2 * len(reference_labels & predicted_labels) / total if total else 0.0
 
 def judge(reference, hypothesis):
-    if "yes" in reference.lower()  and "yes" in hypothesis.lower():
-        return 1
-    elif "no" in reference.lower()  and "no" in hypothesis.lower():
-        return 1
-    else:
-        return 0
+    target = reference.strip().casefold()
+    return float(target in {"yes", "no"} and target == hypothesis.strip().casefold())
 
 def reward_fn(output_ans, gt_ans, question_type):
     try:
@@ -136,6 +126,7 @@ class MyDataset(Dataset):
         self.dataset_name = dataset_name
         self.video_root = video_root
         
+        data = []
         if data_path.endswith('.jsonl'):
             with open(data_path, "r", encoding="utf-8") as f:
                 for line in f:
@@ -145,6 +136,8 @@ class MyDataset(Dataset):
                 data = json.load(f)
         else:
             raise ValueError("Input file must be .json or .jsonl")
+        if not data:
+            raise ValueError(f"Empty evaluation file: {data_path}")
 
         self.processor = processor
 
@@ -309,7 +302,11 @@ def main(args):
 
 
 
-    model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(args.model_path, torch_dtype=torch.bfloat16, device_map="cuda",attn_implementation="flash_attention_2",)
+    model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+        args.model_path, torch_dtype=torch.bfloat16, device_map={"": torch.cuda.current_device()},
+        attn_implementation=args.attn_implementation,
+    )
+    model.eval()
     processor = Qwen2_5OmniProcessor.from_pretrained(args.model_path)
 
 
@@ -317,16 +314,16 @@ def main(args):
     for dataset_name in args.dataset:
         # model_name = args.model_path.split("/")[-1]
         print(file_name)
-        OUTPUT_PATH = f"./eval_results/{dataset_name}_{file_name}.json"
-        gt_path = datasets[dataset_name]["gt_path"]
-        video_root =  datasets[dataset_name]["video_root"]
+        OUTPUT_PATH = args.output_dir / f"{dataset_name}_{file_name}.json"
+        gt_path = str(args.data_root / datasets[dataset_name]["gt_path"])
+        video_root = str(args.data_root / datasets[dataset_name]["video_root"])
         dataset = MyDataset(dataset_name, gt_path, processor, video_root)
         # problem_type = dataset[0]["problem_type"]
         dataloader = torch.utils.data.DataLoader(
             dataset=dataset,
             sampler=InferenceSampler(len(dataset)),
             batch_size=1,
-            num_workers=8,
+            num_workers=args.workers,
             pin_memory=True,
             drop_last=False,
             collate_fn=collate_fn,
@@ -424,15 +421,13 @@ def main(args):
             for gt, response, sample in zip(merged_gts, merged_responses, merged_sources):
                
                 # think_chain = extract_think(response)
-                final_ans = extract_answer(response)# response #extract_answer(response)
-                gt_ans = extract_answer(gt)
-                if final_ans == "":
-                    final_ans = model_output
+                final_ans = extract_answer(response)
+                gt_ans = extract_answer(gt) or gt.strip()
                
                 sample["output"] = response
                 sample["prediction"] = final_ans
                 problem_type = sample['raw']["problem_type"]
-                reward = reward_fn(final_ans, gt_ans, problem_type)
+                reward = reward_fn(final_ans, gt_ans, problem_type) if final_ans else 0.0
 
                
                 sample['reward'] = reward
@@ -446,23 +441,23 @@ def main(args):
             final_acc['mean_acc'] = float(reward_sum)/len(final_output)
 
             print(final_acc)
-            try:
-                os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-                with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
-                    json.dump({"results": final_output, "final_acc": [final_acc]}, f, indent=2, ensure_ascii=False)
-                print(f"Final accuracy saved to {OUTPUT_PATH}")
-            except Exception as e:
-                print(f"Error writing final accuracy to output file: {e}")
+            OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with OUTPUT_PATH.open("w", encoding="utf-8") as f:
+                json.dump({"results": final_output, "final_acc": [final_acc]}, f, indent=2, ensure_ascii=False)
             
             print(f"Results saved to {OUTPUT_PATH}")
-        # torch.distributed.barrier()
+    torch.distributed.destroy_process_group()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluation benchmark")
-    parser.add_argument('--model-path', type=str, required=False, help="Path to the model")
+    parser.add_argument('--model-path', required=True, help="Path to the model")
     parser.add_argument('--file-name', type=str, required=False, help="Name of the file", default="debug")
-    parser.add_argument('--dataset', default=['ib', 'daily', 'world'], nargs='+', type=str)
+    parser.add_argument('--dataset', default=list(datasets), nargs='+', choices=datasets)
+    parser.add_argument('--data-root', type=Path, default=Path("."))
+    parser.add_argument('--output-dir', type=Path, default=Path("eval_results"))
+    parser.add_argument('--workers', type=int, default=4)
+    parser.add_argument('--attn-implementation', default="sdpa", choices=("sdpa", "flash_attention_2"))
     args = parser.parse_args()
 
     main(args)

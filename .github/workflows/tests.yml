@@ -16,5 +16,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Compile Python sources
         run: python -m compileall -q src tests
-      - name: Check canonical launcher syntax
-        run: bash -n run_scripts/run_grpo_qwenomni_stage2.sh
+      - name: Check training launcher syntax
+        run: |
+          bash -n run_scripts/run_sft_qwenomni.sh
+          bash -n run_scripts/run_grpo_qwenomni_stage2.sh

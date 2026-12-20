@@ -904,6 +904,8 @@ class VLMGRPOTrainer(Trainer):
                 raise ValueError("CAGRO uses four independent base streams; markov_reward must be false")
             if args.sync_ref_model or args.ema_ref_model:
                 raise ValueError("CAGRO requires a fixed RL-start reference; EMA/sync reference updates are invalid")
+            if args.beta != 0 or args.epsilon_high not in (None, args.epsilon):
+                raise ValueError("The CAGRO objective uses beta=0 and symmetric ratio clipping.")
 
         # Reward weights
         if args.reward_weights is not None:
@@ -1187,7 +1189,9 @@ class VLMGRPOTrainer(Trainer):
 
             for start in range(0, logits_row.size(0), chunk_size):
                 end = min(start + chunk_size, logits_row.size(0))
-                log_probs = logits_row[start:end].log_softmax(dim=-1)
+                log_probs = logits_row[start:end].log_softmax(
+                    dim=-1, dtype=torch.float32 if self.use_cagro else None
+                )
                 token_log_prob = torch.gather(
                     log_probs,
                     dim=1,
@@ -1577,9 +1581,17 @@ class VLMGRPOTrainer(Trainer):
                 del chunk_mm, chunk_logps
             return torch.cat(chunks, dim=0)
         with torch.no_grad():
-            # When using num_iterations == 1, old_per_token_logps == per_token_logps, so we can skip its
-            # computation here, and use per_token_logps.detach() instead.
-            if self.num_iterations > 1:
+            if self.use_cagro:
+                # Save the rollout policy's probabilities before any optimizer
+                # update, using the same evaluation mode used for generation.
+                with unwrap_model_for_generation(self.model_wrapped, self.accelerator) as policy:
+                    was_training = policy.training
+                    try:
+                        policy.eval()
+                        old_per_token_logps = get_chunked_logps(policy)[:, prompt_length - 1:]
+                    finally:
+                        policy.train(was_training)
+            elif self.num_iterations > 1:
                 old_per_token_logps = get_chunked_logps(self.model)
                 old_per_token_logps = old_per_token_logps[:, prompt_length - 1:]
             else:
@@ -1977,7 +1989,10 @@ class VLMGRPOTrainer(Trainer):
                 torch.nanmean(cagro_bonus_rewards).item()
             )
             self._metrics[mode]["cagro/answer_support"].append(
-                torch.nanmean(cagro_ref_answer_support_gathered).item()
+                cagro_ref_answer_support_gathered[cagro_answer_valid_gathered].mean().item()
+            )
+            self._metrics[mode]["cagro/capped_answer_support"].append(
+                clipped_support[cagro_answer_valid_gathered].mean().item()
             )
             self._metrics[mode]["cagro/answer_mask_hit_rate"].append(
                 cagro_answer_valid_gathered.float().mean().item()
@@ -1996,6 +2011,15 @@ class VLMGRPOTrainer(Trainer):
             )
             self._metrics[mode]["cagro/relative_pass_rate"].append(
                 cagro_relative_pass_gathered.float().mean().item()
+            )
+            eligible = (cagro_task_valid_gathered & cagro_answer_valid_gathered)
+            eligible_count = eligible.reshape(-1, self.num_generations).sum(dim=1)
+            selected_count = cagro_relative_pass_gathered.reshape(-1, self.num_generations).sum(dim=1)
+            self._metrics[mode]["cagro/active_group_rate"].append(
+                (eligible_count >= 2).float().mean().item()
+            )
+            self._metrics[mode]["cagro/partial_selection_group_rate"].append(
+                ((selected_count > 0) & (selected_count < eligible_count)).float().mean().item()
             )
             self._metrics[mode]["cagro/bonus_selection_rate"].append(
                 cagro_bonus_rewards.gt(0).float().mean().item()
@@ -2138,9 +2162,9 @@ class VLMGRPOTrainer(Trainer):
 
 
         mode = "eval" if self.control.should_evaluate else "train"
-        # When using num_iterations == 1, old_per_token_logps == per_token_logps, so we can skip its computation
-        # and use per_token_logps.detach() instead
-        old_per_token_logps = inputs["old_per_token_logps"] if self.num_iterations > 1 else per_token_logps.detach()
+        old_per_token_logps = inputs["old_per_token_logps"]
+        if old_per_token_logps is None:
+            old_per_token_logps = per_token_logps.detach()
         old_per_token_logps = torch.nan_to_num(
             old_per_token_logps, nan=-100.0, posinf=0.0, neginf=-100.0
         ).clamp(min=-100.0, max=0.0)

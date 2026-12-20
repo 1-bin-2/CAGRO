@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
+set -eo pipefail
 
 ARG_WORLD_SIZE=${1:-1}
 ARG_NPROC_PER_NODE=${2:-4}
 ARG_MASTER_ADDR="127.0.0.1"
 ARG_MASTER_PORT=16669
 ARG_RANK=0
-MAX_STEPS="${MAX_STEPS:-300}"
+MAX_STEPS="${MAX_STEPS:-1000}"
 MAX_COMPLETION_LENGTH="${MAX_COMPLETION_LENGTH:-1024}"
 SAVE_STEPS="${SAVE_STEPS:-50}"
 LOG_COMPLETIONS="${LOG_COMPLETIONS:-false}"
@@ -13,7 +14,7 @@ SAVE_ONLY_MODEL="${SAVE_ONLY_MODEL:-false}"
 NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-1}"
 GRADIENT_ACCUMULATION_STEPS="${GRADIENT_ACCUMULATION_STEPS:-8}"
 API_REWARD_MAX_WORKERS="${API_REWARD_MAX_WORKERS:-4}"
-ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-flash_attention_2}"
+ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 GRPO_GENERATION_CHUNK_SIZE="${GRPO_GENERATION_CHUNK_SIZE:-2}"
 GRPO_MULTIMODAL_SCORE_CHUNK_SIZE="${GRPO_MULTIMODAL_SCORE_CHUNK_SIZE:-1}"
 GRPO_REFERENCE_SCORE_CHUNK_SIZE="${GRPO_REFERENCE_SCORE_CHUNK_SIZE:-2}"
@@ -25,7 +26,6 @@ REPORT_TO="${REPORT_TO:-none}"
 REWARD_FUNCS="${REWARD_FUNCS:-format accuracy context reasoning}"
 REWARD_WEIGHTS="${REWARD_WEIGHTS:-0.2 0.7 0.2 0.2}"
 BONUS_COEFFICIENT="${BONUS_COEFFICIENT:-0.2}"
-BETA="${BETA:-0}"
 MAX_GRAD_NORM="${MAX_GRAD_NORM:-0.3}"
 read -r -a REWARD_FUNC_ARGS <<< "$REWARD_FUNCS"
 read -r -a REWARD_WEIGHT_ARGS <<< "$REWARD_WEIGHTS"
@@ -34,11 +34,11 @@ if [[ ${#REWARD_FUNC_ARGS[@]} -ne ${#REWARD_WEIGHT_ARGS[@]} ]]; then
   exit 2
 fi
 
-WORLD_SIZE=$ARG_WORLD_SIZE
-NPROC_PER_NODE=$ARG_NPROC_PER_NODE
-MASTER_ADDR=$ARG_MASTER_ADDR
-MASTER_PORT=$ARG_MASTER_PORT
-RANK=$ARG_RANK
+WORLD_SIZE=${NNODES:-$ARG_WORLD_SIZE}
+NPROC_PER_NODE=${NPROC_PER_NODE:-$ARG_NPROC_PER_NODE}
+MASTER_ADDR=${MASTER_ADDR:-$ARG_MASTER_ADDR}
+MASTER_PORT=${MASTER_PORT:-$ARG_MASTER_PORT}
+RANK=${NODE_RANK:-$ARG_RANK}
 
 
 RUN_NAME="${RUN_NAME:-cagro_stage2_paper_profile}"
@@ -51,12 +51,6 @@ OUTPUT_DIR="${OUTPUT_ROOT%/}/${RUN_NAME}"
 mkdir -p "$OUTPUT_DIR"
 export LOG_PATH="$OUTPUT_DIR/debug_log.txt"
 export PYTHONPATH="$REPO_ROOT/src:${PYTHONPATH:-}"
-# Refuse to guess which accelerators are available on a shared host.
-if [[ -z "${CUDA_VISIBLE_DEVICES:-}" ]]; then
-  echo "ERROR: CUDA_VISIBLE_DEVICES must be set to GPUs already confirmed free." >&2
-  exit 2
-fi
-export CUDA_VISIBLE_DEVICES
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True,garbage_collection_threshold:0.8
 
 if [[ "$REPORT_TO" == "wandb" ]]; then
@@ -112,7 +106,7 @@ if [[ "$USE_API_REWARD" == "1" ]]; then
   # Context and reasoning rewards are API-backed. Credentials are loaded only
   # when those rewards are explicitly requested, so a no-API run cannot make
   # accidental paid requests.
-  API_ENV_FILE="${API_ENV_FILE:-$HOME/.config/humanomni/api.env}"
+  API_ENV_FILE="${API_ENV_FILE:-}"
   if [[ -f "$API_ENV_FILE" ]]; then
     set -a
     # shellcheck disable=SC1090
@@ -144,7 +138,7 @@ torchrun \
     --master_addr=$MASTER_ADDR \
     --master_port=$MASTER_PORT \
     src/open_r1/grpo_qwenomni.py \
-    --deepspeed ${DEEPSPEED_CONFIG:-run_scripts/zero2.json} \
+    --deepspeed "${DEEPSPEED_CONFIG:-run_scripts/zero2.json}" \
     --output_dir "$OUTPUT_DIR" \
     --model_name_or_path "$STAGE1" \
     --dataset_name "$DATASET_CONFIG" \
@@ -161,14 +155,15 @@ torchrun \
     --dataloader_num_workers 0 \
     --dataloader_pin_memory false \
     --dataloader_drop_last true \
-    --data_seed 42 \
+    --seed "${SEED:-42}" \
+    --data_seed "${DATA_SEED:-42}" \
     --report_to "$REPORT_TO" \
     --scale_rewards true \
     --reward_funcs "${REWARD_FUNC_ARGS[@]}" \
     --reward_weights "${REWARD_WEIGHT_ARGS[@]}" \
     --ema_ref_model false \
     --use_cagro true \
-    --beta "$BETA" \
+    --beta 0 \
     --epsilon 0.2 \
     --bonus_coefficient "$BONUS_COEFFICIENT" \
     --support_upper_bound 0.8 \

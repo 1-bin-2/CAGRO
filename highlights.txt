@@ -1,0 +1,7 @@
+Highlights
+
+- Two gates select responses for an answer bonus in audiovisual affective reasoning.
+- A frozen model scores answers given the recording and the generated rationale.
+- A bounded bonus separates some tied answers before group standardization.
+- Four reward streams assign credit to the response and its tagged spans.
+- Daily-Omni inference accuracy improves by 3.90 percentage points.

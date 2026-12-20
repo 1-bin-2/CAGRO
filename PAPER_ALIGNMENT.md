@@ -1,43 +1,22 @@
-# Paper alignment audit
+# Paper alignment
 
-This document distinguishes requirements stated by the CAGRO paper from
-implementation choices needed where the paper is silent.
+This release builds on the [archived implementation](https://github.com/1-bin-2/CAGRO/tree/229b40eac84379b18057271f751ab0fa75216994) cited in the revision. File locations below follow the default training and evaluation entry points.
 
-## Directly implemented requirements
-
-| Paper requirement | Implementation |
+| Manuscript requirement | Implementation |
 | --- | --- |
-| Exact ordered `<context>`, `<think>`, `<answer>` response protocol | `open_r1.cagro.parse_strict_cagro_response` and `QwenOmniModule.format_reward` |
-| Semantic token sets contain tag bodies only and are mutually disjoint | `VLMGRPOTrainer._get_semantic_span_masks` |
-| Four `[0,1]` base signals; no fifth consistency reward | `GRPOScriptArguments`, reward registry, and CAGRO constructor validation |
-| Frozen RL-start reference with no gradient or update | Reference construction/freezing plus rejection of EMA and sync modes in CAGRO |
-| Answer support is the answer-token geometric mean under the full prefix | Teacher-forced frozen-reference log probabilities and answer-body mask |
-| Unique, non-empty answer tags, mappable character interval, finite log probabilities | Fail-closed span mapping before support eligibility |
-| Upper clipping only, `tau=0.8` | `CAGROGateConfig.support_upper_bound` |
-| Gate I thresholds `(answer=0.5, context=0.3, reasoning=0.4)` | `compute_cagro_gate` |
-| Gate II mean over task-valid finite-support candidates only | `compute_cagro_gate` |
-| Pass condition `support >= mean - 0.05` | `compute_cagro_gate` |
-| Fewer than two eligible candidates receive no bonus | Explicit singleton fail-closed branch |
-| Bonus `0.2 * answer_reward * Gate-I * Gate-II` | `compute_cagro_gate` |
-| Bonus modifies the answer stream rather than adding a fifth stream | CAGRO reward assembly in `grpo_trainer.py` |
-| Independent group normalization, then weights `(0.2, 0.7, 0.2, 0.2)` | Four calls to `compute_advantage`, weights applied afterward |
-| Format to all generated tokens; context/think/answer to their own bodies | Token-level advantage assembly in `compute_loss` |
-| `G=4`, `epsilon=0.2`, LR `5e-7`, accumulation `8`, max generation `1024`, ZeRO-2 | Config defaults and canonical stage-2 launcher |
+| Ordered, nonempty context, reasoning and answer spans | Strict parser in `src/open_r1/cagro.py` and format reward in `qwenomni_module.py` |
+| Frozen SFT reference scores the answer body under the full audiovisual and generated prefix | Teacher-forced log probabilities and semantic masks in `trainer/grpo_trainer.py` |
+| Task thresholds 0.5, 0.3 and 0.4, with valid formatting and answer alignment | `compute_cagro_gate` in `cagro.py` |
+| Cap 0.8, compare only task-valid finite supports, require two eligible responses, use mean minus 0.05 | `compute_cagro_gate` |
+| Add 0.2 times the base answer reward to the answer stream | Gate output and reward assembly in the trainer |
+| Four independently standardized streams using population SD plus 1e-4 | `compute_advantage` in the trainer |
+| Weights applied after standardization, with format broadcast and body-only semantic routing | Reward assembly and `compute_loss` |
+| Clipped objective with rollout policy denominator, mean over tokens then responses | Rollout policy log probabilities stored before updates and used by `compute_loss` |
+| Qwen-Plus text scoring, temperature 0, maximum 16 tokens | `gpt_api` in `vlm_modules/qwenomni_module.py` |
+| Question-level averages and EMER label-set F1 | `eval/eval_humanomniv2.py` |
 
-## Explicit implementation choices where the paper is silent
+Gate metrics include activation and partial selection as separate group rates. Partial selection is logged over all groups. The reference is used only during training. The code reports raw and capped support separately when scoring rollouts.
 
-- Group standard deviation uses population variance (`unbiased=False`) with
-  `1e-4` numerical epsilon.
-- Token losses are averaged within each completion and then across completions,
-  preventing longer responses from receiving larger batch weight.
-- The canonical launcher uses `beta=0`, temperature `0.7`, and top-p `0.9`.
-  These values are launcher assumptions, not reported CAGRO hyperparameters.
-- The launcher uses a remote fixed evaluator interface because no evaluator
-  checkpoint/version is identified in the manuscript. Decoding is deterministic,
-  but exact reproducibility still requires pinning the service model externally.
-- Constrained forcing of `<context>` was removed: it was not described in the
-  paper and would have optimized a token that the behavior policy could not
-  freely sample. The model is instead stabilized through cold-start SFT and the
-  format signal.
+The revised launcher uses the manuscript's 1,000-step released default. Attention defaults to SDPA so FlashAttention is optional. The SFT schedule keeps the archived launcher defaults. The paper-profile data configurations expect already selected manifests and do not infer the manuscript's sample IDs from larger source pools.
 
-
+The matched HumanOmniV2 run, additional ablation protocols, exact evaluator service snapshot, source video overlap audit, and reconciled comparison scores require the corresponding experimental records. The code and site do not claim a new measurement or medical benchmark validation.
