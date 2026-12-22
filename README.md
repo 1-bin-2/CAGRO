@@ -24,7 +24,7 @@ Two responses can give the same correct answer for different reasons. CAGRO uses
 
 ## Method
 
-![CAGRO samples four audiovisual responses, selects candidates with two gates, and assigns four rewards to response spans.](assets/framework.png)
+[![CAGRO Framework](assets/framework.png)](assets/framework.pdf)
 
 *The four responses in the diagram illustrate the selection rule. Only eligible responses enter the support comparison. All four enter reward standardization.*
 
