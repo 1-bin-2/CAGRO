@@ -10,7 +10,7 @@ Two responses can give the same correct answer for different reasons. CAGRO uses
 
 ## Motivation
 
-![Paper Figure 1. Two responses choose joy after good news. One rationale describes indifference, while the other cites facial and postural cues of relief and joy.](assets/motivation.png)
+[![Paper Figure 1. Two responses choose joy after good news. One rationale describes indifference, while the other cites facial and postural cues of relief and joy.](assets/motivation.png)](assets/motivation.pdf)
 
 *Both responses choose the correct answer, B. The rationale on the left describes indifference. The rationale on the right points to the candidate's expression and relaxed shoulders. An answer-only reward gives both responses the same score.*
 
@@ -24,7 +24,7 @@ Two responses can give the same correct answer for different reasons. CAGRO uses
 
 ## Method
 
-[![CAGRO Framework](assets/framework.png)](assets/framework.pdf)
+[![CAGRO samples four audiovisual responses, selects candidates with two gates, and assigns four rewards to response spans.](assets/framework.png)](assets/framework.pdf)
 
 *The four responses in the diagram illustrate the selection rule. Only eligible responses enter the support comparison. All four enter reward standardization.*
 
@@ -46,12 +46,12 @@ Scores (%) from Tables 1–3 of the revised manuscript. Gains are differences in
 | Daily-Omni | 58.47 | **62.01** | +3.54 |
 | WorldSense | 47.10 | **49.10** | +2.00 |
 
-IntentBench averages per-question Emotion F1 and binary scores for the other question types. Daily-Omni pools all 1,197 questions. For WorldSense, 49.10% is the value reported in Table 3. The evaluator averages question scores. [Scoring notes](PAPER_ALIGNMENT.md#benchmark-scores) distinguish this calculation from averaging domain scores.
+IntentBench averages per-question Emotion F1 and binary scores for the other question types. Daily-Omni pools all 1,197 questions. WorldSense scores are reproduced from Table 3. For CAGRO, the eight domain scores average 49.10%, while 1,557 correct answers out of 3,172 give 49.09% at question level. See [scoring notes](PAPER_ALIGNMENT.md#benchmark-scores).
 
 <details>
-<summary>Scores by question type, task and domain</summary>
+<summary>IntentBench scores by question type (Figure 3)</summary>
 
-![HumanOmniV2 and CAGRO scores by category from Tables 1–3](assets/benchmark-breakdown.png)
+[![Figure 3. Performance across eight IntentBench categories for CAGRO and comparison models.](assets/benchmark-breakdown.png)](assets/benchmark-breakdown.pdf)
 
 </details>
 
