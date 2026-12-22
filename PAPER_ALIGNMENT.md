@@ -19,4 +19,16 @@ Gate metrics include activation and partial selection as separate group rates. P
 
 The revised launcher uses the manuscript's 1,000-step released default. Attention defaults to SDPA so FlashAttention is optional. The SFT schedule keeps the archived launcher defaults. The paper-profile data configurations expect already selected manifests and do not infer the manuscript's sample IDs from larger source pools.
 
-The matched HumanOmniV2 run, additional ablation protocols, exact evaluator service snapshot, source video overlap audit, and reconciled comparison scores require the corresponding experimental records. The code and site do not claim a new measurement or medical benchmark validation.
+## Benchmark scores
+
+The main comparison uses the manuscript's reported totals. The paired analysis uses the three runs per model in Appendix C. The two tables use different HumanOmniV2 reference scores.
+
+- **IntentBench.** The question counts for Why, How, What, When, Who/Which, Other, Emotion and Deception are 698, 632, 480, 14, 25, 507, 133 and 200. Weighting the displayed CAGRO scores by these counts gives 72.05%.
+- **Daily-Omni.** The 30 s and 60 s subsets contain 647 and 550 questions. Their displayed CAGRO accuracies of 64.56% and 59.02% give a pooled 62.01%.
+- **WorldSense.** The eight displayed CAGRO domain scores have an unweighted mean of 49.10%. The separate count of 1,557 correct answers out of 3,172 in Appendix A gives 49.09% at question level. The evaluation script computes the question-level mean. Keep the aggregation method and run identifier with each exported result.
+
+For the paired analysis, subtract the HumanOmniV2 score from the CAGRO score for each matching seed. The 95% interval uses the mean paired difference plus or minus 4.30265 times its sample standard deviation divided by the square root of three.
+
+## Scope of the release
+
+The release contains the training and evaluation code. The manuscript's matched HumanOmniV2 runs, additional controls, exact evaluator snapshot and overlap audit require the original experiment records.

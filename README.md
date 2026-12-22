@@ -6,7 +6,7 @@
 
 [Motivation](#motivation) · [Highlights](#highlights) · [Method](#method) · [Results](#reported-results) · [Reproduction](#reproduction) · [Citation](#citation) -->
 
-CAGRO trains an audiovisual model to describe a scene, reason from its observations, and answer a question. It uses task rewards and a frozen reference model to decide which responses receive a bounded answer bonus.
+Two responses can give the same correct answer for different reasons. CAGRO uses a frozen reference policy to score each answer given the video, audio, question and generated rationale. It adds a bounded bonus to selected answers before group standardization.
 
 ## Motivation
 
@@ -20,42 +20,59 @@ CAGRO trains an audiovisual model to describe a scene, reason from its observati
 - A frozen model scores answers given the recording and the generated rationale.
 - A bounded bonus separates some tied answers before group standardization.
 - Four reward streams assign credit to the response and its tagged spans.
-- Daily-Omni inference accuracy improves by 3.90 percentage points.
+- Daily-Omni inference accuracy rises from 72.72% to 76.73% (+4.01 points).
 
 ## Method
 
 ![CAGRO samples four audiovisual responses, selects candidates with two gates, and assigns four rewards to response spans.](assets/framework.png)
 
+*The four responses in the diagram illustrate the selection rule. Only eligible responses enter the support comparison. All four enter reward standardization.*
+
 1. **Task validity.** A response must have the ordered, nonempty `<context>`, `<think>`, and `<answer>` spans, an aligned answer, and answer, context, and reasoning rewards of at least 0.5, 0.3, and 0.4.
 2. **Relative answer likelihood.** The frozen SFT model scores answer tokens given the audiovisual input and the generated prefix. Capped support scores (cap 0.8) are compared with the eligible-set mean minus 0.05. Groups with fewer than two eligible responses receive no bonus.
-3. **Token-level credit.** Selected candidates receive 0.2 times the base answer reward before standardization. Group statistics are computed separately for each reward over all four responses. The format advantage covers the full response, and the context, reasoning, and answer advantages cover their corresponding span bodies.
+3. **Token-level credit.** For each selected response, we add 20% of its base answer reward to the answer stream before standardization. Group statistics are computed separately for each reward over all four responses. The format advantage covers the full response, and the context, reasoning, and answer advantages cover their corresponding span bodies.
 
-The frozen model and text evaluators are used during training. Evaluation uses the trained policy alone. Conditional likelihood measures answer predictability given the input and prefix. Evidence sufficiency is assessed separately in the paper.
+During training, Qwen-Plus scores context and reasoning through separate text-only prompts. The frozen reference policy receives the audiovisual input and the generated prefix. Evaluation uses the trained policy alone. Conditional likelihood measures answer predictability given the input and prefix. Evidence sufficiency is assessed separately in the paper.
 
 ## Reported results
 
-| Benchmark | HumanOmniV2 (7B) | CAGRO (7B) | Gain |
-| --- | ---: | ---: | ---: |
-| IntentBench overall | 69.33 | **70.16** | +0.83 pp |
-| Daily-Omni overall | 58.47 | **60.99** | +2.52 pp |
-| WorldSense overall, Table 3 | 47.70 | **49.10** | +1.40 pp |
+### Main comparison
 
-These are manuscript values. IntentBench combines binary accuracy with emotion-label F1 at the question level. Daily-Omni uses question-level accuracy. The revision notes an unresolved IntentBench reconstruction (70.19 versus 70.16) and reports 49.09% from the WorldSense count of 1,557 correct answers out of 3,172. WorldSense macro domain averages and question-level accuracy should be tracked separately. Appendix A describes the scoring discrepancies and the paper discusses source overlap between training and IntentBench.
+Scores (%) from Tables 1–3 of the revised manuscript. Gains are differences in percentage points (pp).
+
+| Benchmark | HumanOmniV2 (7B) | CAGRO (7B) | Gain (pp) |
+| --- | ---: | ---: | ---: |
+| IntentBench | 69.33 | **72.05** | +2.72 |
+| Daily-Omni | 58.47 | **62.01** | +3.54 |
+| WorldSense | 47.10 | **49.10** | +2.00 |
+
+IntentBench averages per-question Emotion F1 and binary scores for the other question types. Daily-Omni pools all 1,197 questions. For WorldSense, 49.10% is the value reported in Table 3. The evaluator averages question scores. [Scoring notes](PAPER_ALIGNMENT.md#benchmark-scores) distinguish this calculation from averaging domain scores.
 
 <details>
-<summary>Benchmark breakdown by task and domain</summary>
+<summary>Scores by question type, task and domain</summary>
 
-![Manuscript results by question type on IntentBench, task on Daily-Omni, and domain on WorldSense](assets/benchmark-breakdown.png)
+![HumanOmniV2 and CAGRO scores by category from Tables 1–3](assets/benchmark-breakdown.png)
 
 </details>
 
+### Paired training runs
+
+Table 6 and Appendix C report three paired seeds. The intervals measure training variability on fixed test sets. Each gain uses the HumanOmniV2 scores from the same three seeds.
+
+| Benchmark | HumanOmniV2 mean (%) | CAGRO mean (%) | Mean gain (pp) | 95% CI (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| IntentBench | 69.40 | 72.05 | +2.65 | [2.37, 2.94] |
+| Daily-Omni | 58.12 | 62.01 | +3.89 | [3.27, 4.51] |
+| WorldSense | 47.52 | 49.10 | +1.58 | [0.97, 2.19] |
+
 ## Reproduction
 
-Use Linux with CUDA for training. Install matching CUDA builds of PyTorch, torchvision and torchaudio first. Then install the remaining dependencies and expose the bundled source packages.
+Use Linux with CUDA for training. Create the virtual environment below, then install compatible CUDA builds of PyTorch, torchvision and torchaudio inside it before installing the remaining dependencies.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+# Install the CUDA builds of torch, torchvision and torchaudio here.
 pip install -r requirements.txt
 export PYTHONPATH="$PWD/src:${PYTHONPATH:-}"
 python -m unittest discover -s tests -v

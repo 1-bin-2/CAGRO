@@ -4,4 +4,4 @@ Highlights
 - A frozen model scores answers given the recording and the generated rationale.
 - A bounded bonus separates some tied answers before group standardization.
 - Four reward streams assign credit to the response and its tagged spans.
-- Daily-Omni inference accuracy improves by 3.90 percentage points.
+- Daily-Omni inference accuracy rises from 72.72% to 76.73% (+4.01 points).
